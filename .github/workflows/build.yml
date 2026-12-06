@@ -11,23 +11,30 @@ jobs:
         run: |
           unzip -o integrityfateh7-source.zip -d _src
           echo "PROJ=$(dirname "$(find "$PWD/_src" -maxdepth 3 -name settings.gradle.kts | head -1)")" >> "$GITHUB_ENV"
-      - name: Fetch third_party (correct branches)
+      - name: Fetch third_party at the canary-77 pinned commits
         run: |
           cd "$PROJ"
-          rm -rf third_party/keymint third_party/interfaces third_party/frameworks-native third_party/boringssl third_party/lsplt
-          git clone --depth 1 --branch android17-release https://android.googlesource.com/platform/system/keymint     third_party/keymint
-          git clone --depth 1 --branch android17-release https://android.googlesource.com/platform/hardware/interfaces third_party/interfaces
-          git clone --depth 1 --branch android17-release https://android.googlesource.com/platform/frameworks/native   third_party/frameworks-native
-          git clone --depth 1 https://boringssl.googlesource.com/boringssl third_party/boringssl
-          git clone --depth 1 https://github.com/JingMatrix/LSPlt          third_party/lsplt
-          echo "=== sanity: AIDL files found ==="
-          find third_party/interfaces/security -name '*.aidl' | head
+          git clone --filter=blob:none https://github.com/JingMatrix/TEESimulator ref
+          ( cd ref
+            target=$(git rev-list --reverse HEAD | sed -n '77p')
+            echo "canary-77 superproject commit: $target"
+            git checkout -q "$target"
+            git submodule update --init --recursive \
+              third_party/keymint third_party/interfaces third_party/frameworks-native third_party/boringssl third_party/lsplt )
+          for m in keymint interfaces frameworks-native boringssl lsplt; do
+            rm -rf "third_party/$m"
+            cp -a "ref/third_party/$m" "third_party/$m"
+          done
+          rm -rf ref
+          echo "=== AIDL present? ==="; find third_party/interfaces/security -name '*.aidl' | head -3
       - name: Init git in project
         run: |
           cd "$PROJ"
           rm -rf third_party/*/.git
           git init -q && git add -A
           git -c user.email=b@l -c user.name=b commit -qm build
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build golang-go clang libclang-dev zip
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -44,8 +51,10 @@ jobs:
       - name: Rust toolchain
         run: |
           rustup target add aarch64-linux-android x86_64-linux-android
-          cargo install cargo-ndk
+          cargo install cargo-ndk --version 4.1.2 --locked
       - name: Build
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
         run: |
           cd "$PROJ"
           chmod +x ./gradlew
