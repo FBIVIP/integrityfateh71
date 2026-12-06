@@ -1,0 +1,43 @@
+name: Build
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip source
+        run: |
+          unzip -o integrityfateh7-source.zip -d _src
+          echo "PROJ=$(dirname "$(find "$PWD/_src" -maxdepth 3 -name settings.gradle.kts | head -1)")" >> "$GITHUB_ENV"
+      - name: Init git in project
+        run: |
+          cd "$PROJ"
+          git init -q && git add -A
+          git -c user.email=b@l -c user.name=b commit -qm build
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK/NDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - name: Rust toolchain
+        run: |
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo install cargo-ndk
+      - name: Build
+        run: |
+          cd "$PROJ"
+          chmod +x ./gradlew
+          ./gradlew zipRelease --no-daemon --stacktrace
+      - name: Upload zip
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TEESimulator-module
+          path: ${{ env.PROJ }}/out/*.zip
+          if-no-files-found: ignore
