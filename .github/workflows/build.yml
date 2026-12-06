@@ -11,9 +11,21 @@ jobs:
         run: |
           unzip -o integrityfateh7-source.zip -d _src
           echo "PROJ=$(dirname "$(find "$PWD/_src" -maxdepth 3 -name settings.gradle.kts | head -1)")" >> "$GITHUB_ENV"
+      - name: Fetch third_party (correct branches)
+        run: |
+          cd "$PROJ"
+          rm -rf third_party/keymint third_party/interfaces third_party/frameworks-native third_party/boringssl third_party/lsplt
+          git clone --depth 1 --branch android17-release https://android.googlesource.com/platform/system/keymint     third_party/keymint
+          git clone --depth 1 --branch android17-release https://android.googlesource.com/platform/hardware/interfaces third_party/interfaces
+          git clone --depth 1 --branch android17-release https://android.googlesource.com/platform/frameworks/native   third_party/frameworks-native
+          git clone --depth 1 https://boringssl.googlesource.com/boringssl third_party/boringssl
+          git clone --depth 1 https://github.com/JingMatrix/LSPlt          third_party/lsplt
+          echo "=== sanity: AIDL files found ==="
+          find third_party/interfaces/security -name '*.aidl' | head
       - name: Init git in project
         run: |
           cd "$PROJ"
+          rm -rf third_party/*/.git
           git init -q && git add -A
           git -c user.email=b@l -c user.name=b commit -qm build
       - uses: actions/setup-java@v4
